@@ -2,7 +2,7 @@ fastapi==0.104.1
 uvicorn==0.24.0
 pydantic==2.13.4
 langchain==0.1.0
-langgraph==0.0.15
+langgraph==1.2.7
 openai==2.44.0
 python-dotenv==1.2.2
 pytest==9.1.1
