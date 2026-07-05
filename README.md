@@ -40,6 +40,33 @@ pytest app/tests/ -v
 
 ---
 
+## ⚡ Tetikleyiciler (Triggers)
+
+Ajanların nasıl ve ne zaman çalışacağını belirleyen tetikleyici (trigger) mekanizmalarıdır. Her ajanın `config.json` dosyasında birden fazla tetikleyici aynı anda tanımlanabilir.
+
+### 1. HTTP Listener
+Ajanın dışarıdan bir HTTP POST isteği (webhook, API çağrısı vb.) ile tetiklenmesini sağlar.
+```json
+{
+  "type": "HTTPListener",
+  "enabled": true,
+  "route": "/api/v1/agent/test/trigger"
+}
+```
+
+### 2. Periodic Trigger (Cron)
+Ajanın arka planda, belirtilen cron zamanlamasına göre peryodik olarak kendi kendini tetiklemesini sağlar. Peryodik olarak çalışırken ajana verilecek ilk görev (prompt) `payload` içerisinde belirtilir.
+```json
+{
+  "type": "PeriodicTrigger",
+  "enabled": true,
+  "cron": "*/5 * * * *",
+  "payload": "Peryodik kontrol görevini çalıştır."
+}
+```
+
+---
+
 ## 🛠 Ajan Yetenekleri (Tools) ve Konfigürasyonları
 
 Her ajan kendi `config.json` dosyasındaki ayarlar ile araçlara erişir. Sistemde mevcut olan tüm araçlar ve config örnekleri aşağıdadır:

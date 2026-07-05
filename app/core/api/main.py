@@ -61,6 +61,23 @@ def initialize_agent_components(config: dict):
                 
     return llm, tools
 
+from ..scheduler import AgentScheduler
+
+def trigger_agent_internal(agent_id: str, config: dict, payload: any) -> str:
+    llm, tools = initialize_agent_components(config)
+    max_steps = config.get("max_steps", 25)
+    return orchestrator.execute_agent_async(agent_id, payload, llm, tools, max_steps)
+
+agent_scheduler = AgentScheduler(trigger_agent_internal)
+
+@app.on_event("startup")
+async def startup_event():
+    agent_scheduler.start()
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    agent_scheduler.stop()
+
 @app.post("/api/v1/agent/{agent_id}/trigger", status_code=202)
 async def trigger_agent(agent_id: str, request: Request):
     """Triggers the agent and returns a thread ID immediately (Non-blocking)."""
@@ -76,12 +93,7 @@ async def trigger_agent(agent_id: str, request: Request):
     except Exception:
         payload = (await request.body()).decode()
         
-    llm, tools = initialize_agent_components(config)
-    
-    max_steps = config.get("max_steps", 25)
-    
-    # Start thread
-    thread_id = orchestrator.execute_agent_async(agent_id, payload, llm, tools, max_steps)
+    thread_id = trigger_agent_internal(agent_id, config, payload)
     
     return JSONResponse(status_code=202, content={
         "status": "accepted",
