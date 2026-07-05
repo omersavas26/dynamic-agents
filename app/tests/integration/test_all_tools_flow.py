@@ -12,6 +12,15 @@ def test_mega_scenario_all_tools_flow(client, monkeypatch, clean_memory):
     """
     from core.llms.openai_provider import OpenAIProvider
     from tests.conftest import FakeLangchainLLM
+    import sys
+    from unittest.mock import MagicMock
+    
+    mock_jira = MagicMock()
+    mock_jira.JIRA.return_value.issue.return_value.key = "PROJ-1"
+    mock_jira.JIRA.return_value.issue.return_value.fields.summary = "Mock Summary"
+    mock_jira.JIRA.return_value.issue.return_value.fields.description = "Mock Desc"
+    mock_jira.JIRA.return_value.issue.return_value.fields.status.name = "Mock Status"
+    sys.modules['jira'] = mock_jira
     
     # 1. Aşama: İzole Dosyaya yazı yaz
     msg_volume = AIMessage(content="", tool_calls=[{
@@ -61,6 +70,18 @@ def test_mega_scenario_all_tools_flow(client, monkeypatch, clean_memory):
         "args": {"query": "Finalize"}
     }])
     
+    # 9. Aşama: Jira Tool
+    msg_jira = AIMessage(content="", tool_calls=[{
+        "id": "call_jira", "name": "jira_tool",
+        "args": {"action": "get_issue", "issue_key": "PROJ-1"}
+    }])
+    
+    # 10. Aşama: Git Tool
+    msg_git = AIMessage(content="", tool_calls=[{
+        "id": "call_git", "name": "git_tool",
+        "args": {"command": "status"}
+    }])
+    
     # Final Mesajı
     final_msg = AIMessage(content="Mega Görev Başarıyla Tamamlandı.")
     
@@ -70,7 +91,7 @@ def test_mega_scenario_all_tools_flow(client, monkeypatch, clean_memory):
         self.endpoint = "mock-endpoint"
         self._llm = FakeLangchainLLM(responses=[
             msg_volume, msg_sandbox, msg_web, msg_rest, 
-            msg_sql, msg_docker, msg_rag, msg_op, final_msg
+            msg_sql, msg_docker, msg_rag, msg_op, msg_jira, msg_git, final_msg
         ])
         
     monkeypatch.setattr(OpenAIProvider, "__init__", fake_init)
@@ -94,7 +115,7 @@ def test_mega_scenario_all_tools_flow(client, monkeypatch, clean_memory):
     details = details_res.json()
     
     assert details["status"] == "ended"
-    assert len(details["tool_calls"]) == 8
+    assert len(details["tool_calls"]) == 10
     
     # Tool sonuçlarını kabaca doğrulayalım (Hata mesajı dönebilir, önemli olan çağrılmış olması)
     tool_names_called = [tc["tool"] for tc in details["tool_calls"]]
@@ -106,3 +127,5 @@ def test_mega_scenario_all_tools_flow(client, monkeypatch, clean_memory):
     assert "docker_socket_manager_tool" in tool_names_called
     assert "mock_rag_search_tool" in tool_names_called
     assert "open_project_tool" in tool_names_called
+    assert "jira_tool" in tool_names_called
+    assert "git_tool" in tool_names_called

@@ -166,3 +166,29 @@ Proje ve süreç yönetimi için OpenProject yazılımına entegre olur, görev 
   }
 }
 ```
+
+### 9. Jira Tool
+Ajanın Jira sistemine bağlanarak issue okuması (get_issue), yeni task oluşturması (create_issue) veya yorum yapmasını (add_comment) sağlar.
+```json
+{
+  "name": "JiraTool",
+  "enabled": true,
+  "config": {
+    "server_url": "https://sirket.atlassian.net",
+    "email": "user@sirket.com",
+    "api_token_env_var": "JIRA_API_TOKEN"
+  }
+}
+```
+
+### 10. Git Tool
+Ajanın kendi izole dizini içerisinde `git clone`, `status`, `pull`, `commit` gibi operasyonları işletmesini sağlar. Subprocess ile doğrudan sistem `git` komutunu kullanır.
+```json
+{
+  "name": "GitTool",
+  "enabled": true,
+  "config": {
+    "working_dir": "persistent/git_repo"
+  }
+}
+```

@@ -40,3 +40,4 @@ htmlcov/
 app/persistent/
 app/agents/*/memory/
 app/agents/*/logs/
+todo

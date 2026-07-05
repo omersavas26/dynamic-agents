@@ -14,6 +14,8 @@ from ..tools.rest_tool import RequestsRestAPIToolFactory
 from ..tools.sql_tool import SQLAlchemyDatabaseToolFactory
 from ..tools.docker_tool import DockerSocketManagerToolFactory
 from ..tools.rag_tool import MockRAGSearchToolFactory
+from ..tools.jira_tool import JiraToolFactory
+from ..tools.git_tool import GitToolFactory
 from ..config_parser import apply_env_overrides
 
 app = FastAPI(title="Enterprise LangGraph Agent API")
@@ -48,7 +50,9 @@ def initialize_agent_components(config: dict):
         "RequestsRestAPITool": RequestsRestAPIToolFactory,
         "SQLAlchemyDatabaseTool": SQLAlchemyDatabaseToolFactory,
         "DockerSocketManagerTool": DockerSocketManagerToolFactory,
-        "MockRAGSearchTool": MockRAGSearchToolFactory
+        "MockRAGSearchTool": MockRAGSearchToolFactory,
+        "JiraTool": JiraToolFactory,
+        "GitTool": GitToolFactory
     }
     
     for tool_cfg in config.get("tools", []):

@@ -71,7 +71,7 @@ def inject_all_tools_into_config(monkeypatch):
         all_tool_names = [
             "OpenProjectTool", "LocalIsolatedVolumeTool", "SubprocessPythonSandboxTool",
             "DuckDuckGoWebSearchTool", "RequestsRestAPITool", "SQLAlchemyDatabaseTool",
-            "DockerSocketManagerTool", "MockRAGSearchTool"
+            "DockerSocketManagerTool", "MockRAGSearchTool", "JiraTool", "GitTool"
         ]
         
         if "tools" not in config:
@@ -84,6 +84,8 @@ def inject_all_tools_into_config(monkeypatch):
                 tool_config = {}
                 if t_name == "OpenProjectTool":
                     tool_config = {"api_key": "mock_api_key"}
+                elif t_name == "JiraTool":
+                    tool_config = {"api_token": "mock_api_token", "server_url": "mock_url"}
                     
                 config["tools"].append({
                     "name": t_name,
