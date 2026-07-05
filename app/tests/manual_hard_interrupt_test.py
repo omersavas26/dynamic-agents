@@ -5,7 +5,7 @@ import json
 
 BASE_URL = "http://localhost:8000/api/v1/agent/test"
 
-def test_interrupt():
+def run_interrupt():
     print("=========================================")
     print("TEST: Hard Runtime Interruption")
     print("=========================================\n")
@@ -62,6 +62,6 @@ def test_interrupt():
 
 if __name__ == "__main__":
     try:
-        test_interrupt()
+        run_interrupt()
     except KeyboardInterrupt:
         print("\nTest cancelled by user.")
