@@ -11,8 +11,8 @@ class GitInput(BaseModel):
     repo_url: Optional[str] = Field(None, description="Repository URL for 'clone' command")
 
 class GitTool(BaseTool):
-    name = "git_tool"
-    description = "Useful for executing git commands (clone, status, pull, push, commit, etc) in a specified directory."
+    name: str = "git_tool"
+    description: str = "Useful for executing git commands (clone, status, pull, push, commit, etc) in a specified directory."
     args_schema: Type[BaseModel] = GitInput
     
     # Internal config

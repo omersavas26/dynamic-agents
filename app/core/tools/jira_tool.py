@@ -13,8 +13,8 @@ class JiraInput(BaseModel):
     issue_type: Optional[str] = Field("Task", description="The issue type for create_issue")
 
 class JiraTool(BaseTool):
-    name = "jira_tool"
-    description = "Useful for interacting with Jira (get_issue, create_issue, add_comment)."
+    name: str = "jira_tool"
+    description: str = "Useful for interacting with Jira (get_issue, create_issue, add_comment)."
     args_schema: Type[BaseModel] = JiraInput
     
     # Internal config

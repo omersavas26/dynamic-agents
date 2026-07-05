@@ -1,9 +1,9 @@
 fastapi==0.104.1
 uvicorn==0.24.0
 pydantic==2.13.4
-langchain==0.1.0
-langgraph==1.2.7
-openai==2.44.0
+langchain
+langgraph
+openai
 python-dotenv==1.2.2
 pytest==9.1.1
 pytest-asyncio==1.4.0

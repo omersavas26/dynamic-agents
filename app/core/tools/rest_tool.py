@@ -11,8 +11,8 @@ class RestInput(BaseModel):
     json_body: Optional[Dict] = Field(None, description="Optional JSON body payload for POST/PUT")
 
 class RequestsRestAPITool(BaseTool):
-    name = "requests_rest_api_tool"
-    description = "Make HTTP requests to external APIs."
+    name: str = "requests_rest_api_tool"
+    description: str = "Make HTTP requests to external APIs."
     args_schema: Type[BaseModel] = RestInput
     
     timeout: int = 15

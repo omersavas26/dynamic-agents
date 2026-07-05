@@ -1,3 +1,3 @@
 #!/bin/bash
-docker build -t karapazar/dynamic-agents ./app
-docker push karapazar/dynamic-agents
+docker build -t karapazar/dynamic-agents:latest ./app
+docker push karapazar/dynamic-agents:latest

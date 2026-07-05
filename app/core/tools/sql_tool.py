@@ -9,8 +9,8 @@ class SQLInput(BaseModel):
     query: str = Field(description="The read-only SQL query to execute.")
 
 class SQLAlchemyDatabaseTool(BaseTool):
-    name = "sqlalchemy_database_tool"
-    description = "Execute read-only SQL queries on the configured database."
+    name: str = "sqlalchemy_database_tool"
+    description: str = "Execute read-only SQL queries on the configured database."
     args_schema: Type[BaseModel] = SQLInput
     
     connection_string: str = ""

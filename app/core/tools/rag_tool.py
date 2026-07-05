@@ -8,8 +8,8 @@ class RAGInput(BaseModel):
     collection: str = Field(default="general", description="The document collection to search in.")
 
 class MockRAGSearchTool(BaseTool):
-    name = "mock_rag_search_tool"
-    description = "Search internal company documents and knowledge bases using vector similarity."
+    name: str = "mock_rag_search_tool"
+    description: str = "Search internal company documents and knowledge bases using vector similarity."
     args_schema: Type[BaseModel] = RAGInput
     
     endpoint: str = ""

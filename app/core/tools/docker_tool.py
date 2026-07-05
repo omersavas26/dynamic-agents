@@ -9,8 +9,8 @@ class DockerInput(BaseModel):
     container_name: Optional[str] = Field(None, description="Name or ID of container (required for 'logs').")
 
 class DockerSocketManagerTool(BaseTool):
-    name = "docker_socket_manager_tool"
-    description = "Manage and read logs from docker containers. Requires docker socket access."
+    name: str = "docker_socket_manager_tool"
+    description: str = "Manage and read logs from docker containers. Requires docker socket access."
     args_schema: Type[BaseModel] = DockerInput
     
     socket_url: str = "unix://var/run/docker.sock"

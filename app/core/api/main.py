@@ -18,7 +18,22 @@ from ..tools.jira_tool import JiraToolFactory
 from ..tools.git_tool import GitToolFactory
 from ..config_parser import apply_env_overrides
 
-app = FastAPI(title="Enterprise LangGraph Agent API")
+from contextlib import asynccontextmanager
+from ..scheduler import AgentScheduler
+
+# Scheduler must be defined before lifespan, but it needs trigger_agent_internal
+# So we'll define a placeholder and attach it
+agent_scheduler = None
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if agent_scheduler:
+        agent_scheduler.start()
+    yield
+    if agent_scheduler:
+        agent_scheduler.stop()
+
+app = FastAPI(title="Enterprise LangGraph Agent API", lifespan=lifespan)
 orchestrator = Orchestrator()
 
 def load_agent_config(agent_id: str):
@@ -72,15 +87,8 @@ def trigger_agent_internal(agent_id: str, config: dict, payload: any) -> str:
     max_steps = config.get("max_steps", 25)
     return orchestrator.execute_agent_async(agent_id, payload, llm, tools, max_steps)
 
+# Initialize the global scheduler now that trigger_agent_internal is defined
 agent_scheduler = AgentScheduler(trigger_agent_internal)
-
-@app.on_event("startup")
-async def startup_event():
-    agent_scheduler.start()
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    agent_scheduler.stop()
 
 @app.post("/api/v1/agent/{agent_id}/trigger", status_code=202)
 async def trigger_agent(agent_id: str, request: Request):

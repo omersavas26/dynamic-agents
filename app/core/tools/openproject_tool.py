@@ -9,8 +9,8 @@ class OpenProjectInput(BaseModel):
     task_id: Optional[str] = Field(None, description="Optional task ID if updating a specific task.")
 
 class OpenProjectTool(BaseTool):
-    name = "open_project_tool"
-    description = "Useful for interacting with OpenProject (create, update, fetch tasks)."
+    name: str = "open_project_tool"
+    description: str = "Useful for interacting with OpenProject (create, update, fetch tasks)."
     args_schema: Type[BaseModel] = OpenProjectInput
     
     # Internal config

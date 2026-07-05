@@ -11,8 +11,8 @@ class WebInput(BaseModel):
     query: Optional[str] = Field(None, description="Search query or URL to scrape.")
 
 class DuckDuckGoWebSearchTool(BaseTool):
-    name = "duckduckgo_web_search_tool"
-    description = "Search the internet or scrape text from a specific URL."
+    name: str = "duckduckgo_web_search_tool"
+    description: str = "Search the internet or scrape text from a specific URL."
     args_schema: Type[BaseModel] = WebInput
 
     def _run(self, action: str, query: Optional[str] = None) -> str:
@@ -22,9 +22,9 @@ class DuckDuckGoWebSearchTool(BaseTool):
         if action == "search":
             try:
                 results = []
-                with DDGS() as ddgs:
-                    for r in ddgs.text(query, max_results=5):
-                        results.append(f"Title: {r['title']}\nURL: {r['href']}\nBody: {r['body']}\n")
+                ddgs = DDGS()
+                for r in ddgs.text(query, max_results=5):
+                    results.append(f"Title: {r['title']}\nURL: {r['href']}\nBody: {r['body']}\n")
                 return "\n".join(results) if results else "No results found."
             except Exception as e:
                 return f"Error during web search: {str(e)}"

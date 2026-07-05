@@ -10,8 +10,8 @@ class VolumeInput(BaseModel):
     content: Optional[str] = Field(None, description="The content to write (only for 'write' action).")
 
 class LocalIsolatedVolumeTool(BaseTool):
-    name = "local_isolated_volume_tool"
-    description = "Read, write or list files in your strictly isolated persistent directory."
+    name: str = "local_isolated_volume_tool"
+    description: str = "Read, write or list files in your strictly isolated persistent directory."
     args_schema: Type[BaseModel] = VolumeInput
     
     agent_id: str = "unknown"

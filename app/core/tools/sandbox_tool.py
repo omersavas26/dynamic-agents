@@ -9,8 +9,8 @@ class SandboxInput(BaseModel):
     script_content: str = Field(description="The Python code to execute.")
 
 class SubprocessPythonSandboxTool(BaseTool):
-    name = "subprocess_python_sandbox_tool"
-    description = "Executes Python code in an isolated directory. The code can write/read files locally."
+    name: str = "subprocess_python_sandbox_tool"
+    description: str = "Executes Python code in an isolated directory. The code can write/read files locally."
     args_schema: Type[BaseModel] = SandboxInput
     
     agent_id: str = "unknown"

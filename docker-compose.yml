@@ -3,7 +3,7 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
-    container_name: enterprise_agent
+    container_name: dynamic-agents
     ports:
       - "8000:8000"
     volumes:
