@@ -1,6 +1,6 @@
 fastapi==0.104.1
 uvicorn==0.24.0
-pydantic==2.5.2
+pydantic==2.13.4
 langchain==0.1.0
 langgraph==0.0.15
 openai==1.6.1
