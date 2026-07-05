@@ -1,0 +1,19 @@
+services:
+  agent_framework:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: enterprise_agent
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app
+      - /var/run/docker.sock:/var/run/docker.sock # For docker tool
+    environment:
+      - PYTHONUNBUFFERED=1
+      
+      - llm__provider=OpenAIProvider
+      - llm__model_name=google/gemini-3.1-flash-lite
+      - llm__endpoint=https://openrouter.ai/api/v1
+      - llm__api_key=${OPENAI_API_KEY}
+    restart: unless-stopped

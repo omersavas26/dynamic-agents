@@ -1,0 +1,156 @@
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
+from fastapi.responses import JSONResponse
+import json
+import os
+from pydantic import BaseModel
+
+from ..orchestrator import Orchestrator
+from ..llms.openai_provider import OpenAIProvider
+from ..tools.openproject_tool import OpenProjectToolFactory
+from ..tools.volume_tool import LocalIsolatedVolumeToolFactory
+from ..tools.sandbox_tool import SubprocessPythonSandboxToolFactory
+from ..tools.web_tool import DuckDuckGoWebSearchToolFactory
+from ..tools.rest_tool import RequestsRestAPIToolFactory
+from ..tools.sql_tool import SQLAlchemyDatabaseToolFactory
+from ..tools.docker_tool import DockerSocketManagerToolFactory
+from ..tools.rag_tool import MockRAGSearchToolFactory
+from ..config_parser import apply_env_overrides
+
+app = FastAPI(title="Enterprise LangGraph Agent API")
+orchestrator = Orchestrator()
+
+def load_agent_config(agent_id: str):
+    path = os.path.join("agents", agent_id, "config.json")
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Agent config not found")
+    with open(path, "r", encoding="utf-8") as f:
+        config = json.load(f)
+        
+    # Apply .NET Core style environment overrides (e.g. llm__model_name=gpt-4)
+    apply_env_overrides(config)
+    return config
+
+def initialize_agent_components(config: dict):
+    # Init LLM
+    llm_config = config.get("llm", {})
+    if llm_config.get("provider") == "OpenAIProvider":
+        llm = OpenAIProvider(llm_config)
+    else:
+        raise ValueError(f"Unsupported LLM provider: {llm_config.get('provider')}")
+        
+    # Init Tools
+    tools = []
+    factory_map = {
+        "OpenProjectTool": OpenProjectToolFactory,
+        "LocalIsolatedVolumeTool": LocalIsolatedVolumeToolFactory,
+        "SubprocessPythonSandboxTool": SubprocessPythonSandboxToolFactory,
+        "DuckDuckGoWebSearchTool": DuckDuckGoWebSearchToolFactory,
+        "RequestsRestAPITool": RequestsRestAPIToolFactory,
+        "SQLAlchemyDatabaseTool": SQLAlchemyDatabaseToolFactory,
+        "DockerSocketManagerTool": DockerSocketManagerToolFactory,
+        "MockRAGSearchTool": MockRAGSearchToolFactory
+    }
+    
+    for tool_cfg in config.get("tools", []):
+        if tool_cfg.get("enabled"):
+            tool_name = tool_cfg.get("name")
+            factory_class = factory_map.get(tool_name)
+            if factory_class:
+                factory = factory_class(tool_cfg.get("config", {}))
+                tools.append(factory.create_tool())
+                
+    return llm, tools
+
+@app.post("/api/v1/agent/{agent_id}/trigger", status_code=202)
+async def trigger_agent(agent_id: str, request: Request):
+    """Triggers the agent and returns a thread ID immediately (Non-blocking)."""
+    config = load_agent_config(agent_id)
+    
+    # Check if HTTP trigger is enabled
+    http_trigger = next((t for t in config.get("triggers", []) if t.get("type") == "HTTPListener"), None)
+    if not http_trigger or not http_trigger.get("enabled"):
+        raise HTTPException(status_code=403, detail="HTTP trigger is not enabled for this agent")
+        
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = (await request.body()).decode()
+        
+    llm, tools = initialize_agent_components(config)
+    
+    max_steps = config.get("max_steps", 25)
+    
+    # Start thread
+    thread_id = orchestrator.execute_agent_async(agent_id, payload, llm, tools, max_steps)
+    
+    return JSONResponse(status_code=202, content={
+        "status": "accepted",
+        "thread_id": thread_id,
+        "message": "Agent execution started in background",
+        "received_payload": payload
+    })
+
+@app.get("/api/v1/agent/{agent_id}/threads")
+async def list_threads(agent_id: str):
+    """Lists all threads for an agent directly from the memory directory."""
+    threads = {}
+    memory_dir = os.path.join("agents", agent_id, "memory")
+    if os.path.exists(memory_dir):
+        for thread_id in os.listdir(memory_dir):
+            thread_dir = os.path.join(memory_dir, thread_id)
+            if os.path.isdir(thread_dir):
+                json_path = os.path.join(thread_dir, "details.json")
+                if os.path.exists(json_path):
+                    try:
+                        with open(json_path, "r", encoding="utf-8") as f:
+                            data = json.load(f)
+                            
+                            status = data.get("status", "unknown")
+                            # ZOMBIE THREAD DETECTION:
+                            if status in ["starting", "running", "resuming"]:
+                                if thread_id not in orchestrator.active_threads:
+                                    status = "interrupted_by_server_restart"
+                                    
+                            threads[thread_id] = {
+                                "agent_id": agent_id,
+                                "status": status,
+                                "created_at": data.get("created_at")
+                            }
+                    except Exception:
+                        pass
+                    
+    return {"threads": threads}
+
+@app.get("/api/v1/agent/{agent_id}/threads/{thread_id}")
+async def get_thread_details(agent_id: str, thread_id: str):
+    """Returns the detailed JSON for a specific thread."""
+    path = os.path.join("agents", agent_id, "memory", thread_id, "details.json")
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Thread details not found on disk")
+        
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+class RuntimeUpdatePayload(BaseModel):
+    message: str
+
+@app.post("/api/v1/agent/{agent_id}/threads/{thread_id}/triggerUpdate")
+async def update_running_thread(agent_id: str, thread_id: str, payload: RuntimeUpdatePayload):
+    """Injects a message into a currently running thread, or resumes it if it has ended."""
+    status = orchestrator.inject_runtime_message(thread_id, payload.message)
+    
+    if status == "injected":
+        return {"status": "success", "message": "Message injected into runtime successfully."}
+    elif status == "ended":
+        # Thread was finished. Resume it!
+        config = load_agent_config(agent_id)
+        llm, tools = initialize_agent_components(config)
+        max_steps = config.get("max_steps", 25)
+        
+        success = orchestrator.resume_agent_async(thread_id, payload.message, llm, tools, max_steps)
+        if success:
+            return {"status": "resumed", "message": "Thread was ended but has been resumed with the new message."}
+        else:
+            raise HTTPException(status_code=500, detail="Failed to resume the thread due to missing state.")
+    else:
+        raise HTTPException(status_code=400, detail="Thread does not exist.")
