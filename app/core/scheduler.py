@@ -1,19 +1,26 @@
 import os
 import json
+import logging
 from datetime import datetime
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from .triggers.openproject_poller import execute_openproject_poller
+
+logger = logging.getLogger("AgentScheduler")
+logger.setLevel(logging.INFO)
 
 class AgentScheduler:
-    def __init__(self, trigger_callback):
+    def __init__(self, trigger_callback, update_callback=None):
         self.scheduler = AsyncIOScheduler()
         self.trigger_callback = trigger_callback
+        self.update_callback = update_callback
         self.jobs = {}
 
     def start(self):
+        logger.info("Starting Periodic Agent Scheduler...")
         self.load_all_agents()
         self.scheduler.start()
-        print("Periodic Agent Scheduler started.")
+        logger.info("Periodic Agent Scheduler started successfully.")
 
     def stop(self):
         self.scheduler.shutdown()
@@ -33,6 +40,9 @@ class AgentScheduler:
         try:
             with open(config_path, "r", encoding="utf-8") as f:
                 config = json.load(f)
+            
+            logger.info(f"--- Loading Agent: [{agent_id}] ---")
+            logger.info(f"Agent [{agent_id}] is ready to receive HTTP trigger requests at: POST /api/v1/agent/{agent_id}/trigger")
                 
             triggers = config.get("triggers", [])
             periodic_trigger = next((t for t in triggers if t.get("type") == "PeriodicTrigger"), None)
@@ -49,9 +59,23 @@ class AgentScheduler:
                         replace_existing=True
                     )
                     self.jobs[agent_id] = job
-                    print(f"Scheduled periodic trigger for agent {agent_id} with cron: {cron_expr}")
+                    logger.info(f"Agent [{agent_id}] configured to listen periodically with cron: '{cron_expr}'")
+            
+            op_poller = next((t for t in triggers if t.get("type") == "OpenProjectPoller"), None)
+            if op_poller and op_poller.get("enabled"):
+                cron_expr = op_poller.get("cron", "*/1 * * * *")
+                job = self.scheduler.add_job(
+                    execute_openproject_poller,
+                    CronTrigger.from_crontab(cron_expr),
+                    args=[agent_id, config, op_poller.get("config", {}), self.trigger_callback, self.update_callback],
+                    id=f"{agent_id}_op_poller",
+                    replace_existing=True
+                )
+                self.jobs[f"{agent_id}_op"] = job
+                logger.info(f"Agent [{agent_id}] configured with OpenProject Poller (cron: '{cron_expr}')")
+
         except Exception as e:
-            print(f"Failed to load periodic triggers for {agent_id}: {e}")
+            logger.error(f"Failed to load periodic triggers for agent [{agent_id}]: {e}")
 
     async def _execute_periodic_job(self, agent_id: str, config: dict, payload: str):
         try:

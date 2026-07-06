@@ -1,0 +1,55 @@
+{
+  "agent_id": "analyst",
+  "llm": {
+    "provider": "OpenAIProvider",
+    "model_name": "google/gemini-3.1-flash-lite",
+    "endpoint": "https://openrouter.ai/api/v1",
+    "api_key": ""
+  },
+  "max_steps": 250,
+  "triggers": [
+    {
+      "type": "OpenProjectPoller",
+      "enabled": true,
+      "cron": "*/1 * * * *",
+      "config": {
+        "base_url": "https://omersavas26.openproject.com",
+        "project": "dynamic-agents",
+        "api_key_env_var": "OPENPROJECT_API_KEY",
+        "assignee_id": 4
+      }
+    }
+  ],
+  "tools": [
+    {
+      "name": "OpenProjectTool",
+      "enabled": true,
+      "config": {
+        "url": "https://omersavas26.openproject.com",
+        "api_key_env_var": "OPENPROJECT_API_KEY"
+      }
+    },
+    {
+      "name": "LocalIsolatedVolumeTool",
+      "enabled": true,
+      "config": {}
+    },
+    {
+      "name": "DuckDuckGoWebSearchTool",
+      "enabled": true,
+      "config": {}
+    },
+    {
+      "name": "RequestsRestAPITool",
+      "enabled": true,
+      "config": {}
+    },
+    {
+      "name": "GitTool",
+      "enabled": true,
+      "config": {
+        "default_repo_url": "https://github.com/omersavas26/dynamic-agents.git"
+      }
+    }
+  ]
+}

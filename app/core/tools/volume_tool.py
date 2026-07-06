@@ -16,15 +16,14 @@ class LocalIsolatedVolumeTool(BaseTool):
     
     agent_id: str = "unknown"
     thread_id: str = "unknown"
-    base_persistent_dir: str = "persistent"
 
     def set_context(self, agent_id: str, thread_id: str, **kwargs):
         self.agent_id = agent_id
         self.thread_id = thread_id
 
     def _get_isolated_path(self) -> str:
-        # e.g., app/persistent/test_ajani/thread_123/
-        path = os.path.abspath(os.path.join(self.base_persistent_dir, self.agent_id, self.thread_id))
+        # e.g., agents/analyst/memory/123/workspace
+        path = os.path.abspath(os.path.join("agents", self.agent_id, "memory", self.thread_id, "workspace"))
         os.makedirs(path, exist_ok=True)
         return path
 
@@ -61,5 +60,4 @@ class LocalIsolatedVolumeTool(BaseTool):
 class LocalIsolatedVolumeToolFactory(ToolFactoryBase):
     def create_tool(self) -> BaseTool:
         tool = LocalIsolatedVolumeTool()
-        tool.base_persistent_dir = self.config.get("persistent_dir", "persistent")
         return tool

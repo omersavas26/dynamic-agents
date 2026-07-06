@@ -1,4 +1,5 @@
 import json
+import logging
 from typing import Dict, Any, List
 from langgraph.graph import StateGraph, END
 from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
@@ -7,6 +8,9 @@ from .state import AgentState
 from .memory_manager import MemoryManager
 from .llms.base import LLMProviderBase
 from .tools.base import ToolFactoryBase
+
+logger = logging.getLogger("AgentGraph")
+logger.setLevel(logging.DEBUG)
 
 class AgentGraph:
     """Builds and runs the LangGraph state machine for the agent."""
@@ -88,18 +92,31 @@ class AgentGraph:
         # 3. Call LLM (using the raw underlying LLM to support LangGraph streaming/tool binding)
         # Note: In a full implementation, we'd use the `self.llm_provider.generate` but LangGraph
         # works best when invoking the bound model directly with the message list.
+        logger.info(f"Thread [{thread_id}] invoking LLM...")
         if self.llm_provider._llm:
             response = self.llm_provider._llm.invoke([{"role": "system", "content": full_system_message}] + messages)
+            logger.info(f"Thread [{thread_id}] received response from LLM.")
         else:
+            logger.error(f"Thread [{thread_id}] LLM not configured properly.")
             response = AIMessage(content="Error: LLM not configured properly.")
 
         # Log LLM Call
         prompt_text = messages[-1].content if messages else ""
+        
+        # Extract tokens from usage_metadata or response_metadata
+        tokens = 0
+        if hasattr(response, 'usage_metadata') and response.usage_metadata:
+            tokens = response.usage_metadata.get('total_tokens', 0)
+        elif hasattr(response, 'response_metadata') and response.response_metadata:
+            token_usage = response.response_metadata.get('token_usage', {})
+            if isinstance(token_usage, dict):
+                tokens = token_usage.get('total_tokens', 0)
+                
         self.memory_manager.log_llm_call(
             thread_id, 
             prompt_text, 
             response.content if hasattr(response, 'content') else str(response), 
-            0 # Token counting would be added here based on provider
+            tokens
         )
         
         return {"messages": [response]}
@@ -132,6 +149,7 @@ class AgentGraph:
                 except:
                     pass
             
+            logger.info(f"Thread [{thread_id}] executing tool: {func_name}")
             self.memory_manager.append_to_full_memory(f"Executing tool: {func_name} with args: {args}")
             
             tool = tool_map.get(func_name)

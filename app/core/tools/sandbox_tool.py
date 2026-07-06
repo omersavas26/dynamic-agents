@@ -15,7 +15,6 @@ class SubprocessPythonSandboxTool(BaseTool):
     
     agent_id: str = "unknown"
     thread_id: str = "unknown"
-    base_persistent_dir: str = "persistent"
     timeout_seconds: int = 15
 
     def set_context(self, agent_id: str, thread_id: str, check_interrupt_callback=None):
@@ -24,7 +23,7 @@ class SubprocessPythonSandboxTool(BaseTool):
         object.__setattr__(self, 'check_interrupt_callback', check_interrupt_callback)
 
     def _get_isolated_path(self) -> str:
-        path = os.path.abspath(os.path.join(self.base_persistent_dir, self.agent_id, self.thread_id))
+        path = os.path.abspath(os.path.join("agents", self.agent_id, "memory", self.thread_id, "workspace"))
         os.makedirs(path, exist_ok=True)
         return path
 
@@ -76,6 +75,5 @@ class SubprocessPythonSandboxTool(BaseTool):
 class SubprocessPythonSandboxToolFactory(ToolFactoryBase):
     def create_tool(self) -> BaseTool:
         tool = SubprocessPythonSandboxTool()
-        tool.base_persistent_dir = self.config.get("persistent_dir", "persistent")
         tool.timeout_seconds = self.config.get("timeout", 15)
         return tool

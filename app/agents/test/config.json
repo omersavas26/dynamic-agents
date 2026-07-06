@@ -18,15 +18,12 @@
     {
       "name": "LocalIsolatedVolumeTool",
       "enabled": true,
-      "config": {
-        "persistent_dir": "persistent"
-      }
+      "config": {}
     },
     {
       "name": "SubprocessPythonSandboxTool",
       "enabled": true,
       "config": {
-        "persistent_dir": "persistent",
         "timeout": 300
       }
     }

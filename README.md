@@ -77,9 +77,7 @@ Ajanın kendine tahsis edilen güvenli (thread-isolated) klasörde dosya okuma/y
 {
   "name": "LocalIsolatedVolumeTool",
   "enabled": true,
-  "config": {
-    "persistent_dir": "persistent"
-  }
+  "config": {}
 }
 ```
 
@@ -90,7 +88,6 @@ Ajanın Python kodu yazıp bunu güvenli izolasyon dizininde çalıştırmasına
   "name": "SubprocessPythonSandboxTool",
   "enabled": true,
   "config": {
-    "persistent_dir": "persistent",
     "timeout": 15
   }
 }
@@ -187,8 +184,6 @@ Ajanın kendi izole dizini içerisinde `git clone`, `status`, `pull`, `commit` g
 {
   "name": "GitTool",
   "enabled": true,
-  "config": {
-    "working_dir": "persistent/git_repo"
-  }
+  "config": {}
 }
 ```

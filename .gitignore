@@ -37,7 +37,8 @@ htmlcov/
 *.swo
 
 # SDLC Agents specific
-app/persistent/
 app/agents/*/memory/
 app/agents/*/logs/
 todo
+app/agents/analyst/op_poller_state.json
+app/agents/analyst/op_thread_mapping.json

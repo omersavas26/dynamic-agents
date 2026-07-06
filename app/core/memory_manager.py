@@ -139,3 +139,31 @@ class MemoryManager:
                 f.seek(0)
                 json.dump(data, f, indent=2)
                 f.truncate()
+
+    def save_state(self, thread_id: str, state: dict):
+        """Persists the LangChain state (including messages) to disk."""
+        try:
+            from langchain_core.messages import messages_to_dict
+            path = self._get_thread_json_path(thread_id).replace("details.json", "state.json")
+            state_copy = state.copy()
+            if "messages" in state_copy:
+                state_copy["messages"] = messages_to_dict(state_copy["messages"])
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(state_copy, f, indent=2)
+        except Exception as e:
+            pass
+
+    def load_state(self, thread_id: str) -> dict:
+        """Loads the LangChain state from disk if it exists."""
+        try:
+            from langchain_core.messages import messages_from_dict
+            path = self._get_thread_json_path(thread_id).replace("details.json", "state.json")
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if "messages" in data:
+                    data["messages"] = messages_from_dict(data["messages"])
+                return data
+        except Exception as e:
+            pass
+        return None

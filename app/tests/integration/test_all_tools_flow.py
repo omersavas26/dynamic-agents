@@ -67,7 +67,7 @@ def test_mega_scenario_all_tools_flow(client, monkeypatch, clean_memory):
     # 8. Aşama: OpenProject Tool
     msg_op = AIMessage(content="", tool_calls=[{
         "id": "call_op", "name": "open_project_tool",
-        "args": {"query": "Finalize"}
+        "args": {"action": "get_task", "task_id": 1}
     }])
     
     # 9. Aşama: Jira Tool

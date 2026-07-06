@@ -5,7 +5,8 @@ WORKDIR /app
 # Cache optimizasyonu için önce sadece requirements.txt kopyalanır
 COPY requirements.txt /app/
 
-# Gerekli bağımlılıkları yükle
+# Sistem paketlerini ve gerekli bağımlılıkları yükle
+RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Uvicorn ve Watchfiles (Docker içi reload performansı için tavsiye edilir)

@@ -1,12 +1,16 @@
 import threading
 import uuid
 import traceback
+import logging
 from typing import Dict, Any
 
 from .memory_manager import MemoryManager
 from .graph import AgentGraph
 from .state import AgentState
 from langchain_core.messages import HumanMessage
+
+logger = logging.getLogger("Orchestrator")
+logger.setLevel(logging.DEBUG)
 
 class Orchestrator:
     """Manages OS-level threads and execution of agent graphs."""
@@ -38,6 +42,7 @@ class Orchestrator:
         }
         
         os_thread.start()
+        logger.info(f"Agent [{agent_id}] Thread [{thread_id}] spawned for execution.")
         return thread_id
 
     def inject_runtime_message(self, thread_id: str, message: str) -> str:
@@ -45,18 +50,36 @@ class Orchestrator:
         if thread_id in self.active_threads:
             if self.active_threads[thread_id]["status"] == "running":
                 self.active_threads[thread_id]["runtime_interrupt"] = message
+                logger.info(f"Thread [{thread_id}] injected with new runtime message.")
                 return "injected"
             elif self.active_threads[thread_id]["status"] == "ended":
+                logger.info(f"Thread [{thread_id}] is ended. Will resume.")
                 return "ended"
         return "not_found"
 
-    def resume_agent_async(self, thread_id: str, message: str, llm_provider, tools, max_steps: int = 25):
+    def resume_agent_async(self, thread_id: str, message: str, llm_provider, tools, max_steps: int = 25, agent_id: str = None):
         """Resumes an ended thread by spawning a new OS thread."""
-        old_state = self.active_threads[thread_id].get("state")
+        old_state = None
+        if thread_id in self.active_threads:
+            old_state = self.active_threads[thread_id].get("state")
+            if not agent_id:
+                agent_id = self.active_threads[thread_id]["agent_id"]
+                
+        if not old_state and agent_id:
+            memory_manager = MemoryManager(agent_id, thread_id)
+            old_state = memory_manager.load_state(thread_id)
+            if old_state:
+                self.active_threads[thread_id] = {
+                    "agent_id": agent_id,
+                    "status": "resumed_from_disk",
+                    "state": old_state
+                }
+                
         if not old_state:
             return False
             
-        agent_id = self.active_threads[thread_id]["agent_id"]
+        if not agent_id and thread_id in self.active_threads:
+            agent_id = self.active_threads[thread_id]["agent_id"]
         
         os_thread = threading.Thread(
             target=self._resume_graph_wrapper,
@@ -69,6 +92,7 @@ class Orchestrator:
         self.active_threads[thread_id]["runtime_interrupt"] = None
         
         os_thread.start()
+        logger.info(f"Agent [{agent_id}] Thread [{thread_id}] resumed for execution.")
         return True
 
     def _run_graph_wrapper(self, thread_id: str, agent_id: str, trigger_payload: Any, llm_provider, tools, max_steps: int):
@@ -106,15 +130,27 @@ class Orchestrator:
             
             # Success
             self.active_threads[thread_id]["state"] = state
+            memory_manager.save_state(thread_id, state)
             memory_manager.update_thread_status(thread_id, "ended")
             self.active_threads[thread_id]["status"] = "ended"
+            logger.info(f"Agent [{agent_id}] Thread [{thread_id}] execution completed normally.")
             
         except Exception as e:
             # GLOBAL EXCEPTION CATCHING
             error_trace = traceback.format_exc()
-            print(f"CRITICAL ERROR in Thread {thread_id}:\n{error_trace}")
+            logger.error(f"CRITICAL ERROR in Thread {thread_id}:\n{error_trace}")
             memory_manager.log_error(thread_id, error_trace)
             self.active_threads[thread_id]["status"] = "failed"
+        finally:
+            import os
+            import shutil
+            repo_path = os.path.abspath(os.path.join("agents", agent_id, "memory", thread_id, "workspace", "repo"))
+            if os.path.exists(repo_path):
+                try:
+                    shutil.rmtree(repo_path)
+                    logger.info(f"Cleaned up isolated repo directory at {repo_path}")
+                except Exception as cleanup_err:
+                    logger.warning(f"Failed to cleanup repo directory: {cleanup_err}")
 
     def _resume_graph_wrapper(self, thread_id: str, agent_id: str, message: str, llm_provider, tools, max_steps: int, state: dict):
         """Resumes the graph execution from the previous state."""
@@ -140,11 +176,23 @@ class Orchestrator:
                     pass
             
             self.active_threads[thread_id]["state"] = state
+            memory_manager.save_state(thread_id, state)
             memory_manager.update_thread_status(thread_id, "ended")
             self.active_threads[thread_id]["status"] = "ended"
+            logger.info(f"Agent [{agent_id}] Thread [{thread_id}] resume execution completed normally.")
             
         except Exception as e:
             error_trace = traceback.format_exc()
-            print(f"CRITICAL ERROR in Resumed Thread {thread_id}:\n{error_trace}")
+            logger.error(f"CRITICAL ERROR in Resumed Thread {thread_id}:\n{error_trace}")
             memory_manager.log_error(thread_id, error_trace)
             self.active_threads[thread_id]["status"] = "failed"
+        finally:
+            import os
+            import shutil
+            repo_path = os.path.abspath(os.path.join("agents", agent_id, "memory", thread_id, "workspace", "repo"))
+            if os.path.exists(repo_path):
+                try:
+                    shutil.rmtree(repo_path)
+                    logger.info(f"Cleaned up isolated repo directory at {repo_path}")
+                except Exception as cleanup_err:
+                    logger.warning(f"Failed to cleanup repo directory: {cleanup_err}")

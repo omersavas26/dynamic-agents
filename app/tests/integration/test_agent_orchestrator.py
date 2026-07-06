@@ -17,8 +17,8 @@ def test_agent_tool_execution_flow(client, monkeypatch, clean_memory):
         content="",
         tool_calls=[{
             "id": "mock_call_001",
-            "name": "open_project_tool",
-            "args": {"query": "Yeni task oluştur", "task_id": "1"}
+            "name": "local_isolated_volume_tool",
+            "args": {"action": "write", "file_name": "test.txt", "content": "hello"}
         }]
     )
     
@@ -58,8 +58,8 @@ def test_agent_tool_execution_flow(client, monkeypatch, clean_memory):
     assert len(details["llm_calls"]) == 2
     # Tool 1 kere çağrıldı
     assert len(details["tool_calls"]) == 1
-    assert details["tool_calls"][0]["tool"] == "open_project_tool"
-    assert "Simulated OpenProject action" in details["tool_calls"][0]["result"] or "Error:" in details["tool_calls"][0]["result"]
+    assert details["tool_calls"][0]["tool"] == "local_isolated_volume_tool"
+    assert "Successfully wrote to test.txt" in details["tool_calls"][0]["result"]
 
 def test_agent_global_exception_handling(client, monkeypatch, clean_memory):
     """

@@ -88,7 +88,36 @@ def trigger_agent_internal(agent_id: str, config: dict, payload: any) -> str:
     return orchestrator.execute_agent_async(agent_id, payload, llm, tools, max_steps)
 
 # Initialize the global scheduler now that trigger_agent_internal is defined
-agent_scheduler = AgentScheduler(trigger_agent_internal)
+def inject_message_callback(agent_id: str, thread_id: str, payload: str):
+    status = orchestrator.inject_runtime_message(thread_id, payload)
+    if status == "ended" or status == "not_found":
+        config = load_agent_config(agent_id)
+        llm, tools = initialize_agent_components(config)
+        max_steps = config.get("max_steps", 25)
+        
+        # Attempt to resume, which now checks disk
+        success = orchestrator.resume_agent_async(thread_id, payload, llm, tools, max_steps, agent_id=agent_id)
+        if success:
+            return thread_id
+            
+        # Only spawn new thread if absolutely no state is found
+        new_thread_id = trigger_agent_internal(agent_id, config, payload)
+        
+        # Copy memory from old thread to new thread to preserve context
+        import shutil, os
+        old_dir = os.path.join("agents", agent_id, "memory", thread_id)
+        new_dir = os.path.join("agents", agent_id, "memory", new_thread_id)
+        os.makedirs(new_dir, exist_ok=True)
+        for file in ["plan.md", "summary_memory.md"]:
+            old_file = os.path.join(old_dir, file)
+            new_file = os.path.join(new_dir, file)
+            if os.path.exists(old_file):
+                shutil.copy2(old_file, new_file)
+                
+        return new_thread_id
+    return thread_id
+
+agent_scheduler = AgentScheduler(trigger_agent_internal, inject_message_callback)
 
 @app.post("/api/v1/agent/{agent_id}/trigger", status_code=202)
 async def trigger_agent(agent_id: str, request: Request):
@@ -165,16 +194,16 @@ async def update_running_thread(agent_id: str, thread_id: str, payload: RuntimeU
     
     if status == "injected":
         return {"status": "success", "message": "Message injected into runtime successfully."}
-    elif status == "ended":
-        # Thread was finished. Resume it!
+    elif status == "ended" or status == "not_found":
+        # Thread was finished or not in RAM. Resume it!
         config = load_agent_config(agent_id)
         llm, tools = initialize_agent_components(config)
         max_steps = config.get("max_steps", 25)
         
-        success = orchestrator.resume_agent_async(thread_id, payload.message, llm, tools, max_steps)
+        success = orchestrator.resume_agent_async(thread_id, payload.message, llm, tools, max_steps, agent_id=agent_id)
         if success:
-            return {"status": "resumed", "message": "Thread was ended but has been resumed with the new message."}
+            return {"status": "resumed", "message": "Thread has been resumed with the new message."}
         else:
-            raise HTTPException(status_code=500, detail="Failed to resume the thread due to missing state.")
+            raise HTTPException(status_code=500, detail="Failed to resume the thread due to missing state both in RAM and Disk.")
     else:
-        raise HTTPException(status_code=400, detail="Thread does not exist.")
+        raise HTTPException(status_code=400, detail="Thread does not exist or unhandled status.")

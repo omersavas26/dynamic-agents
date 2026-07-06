@@ -1,4 +1,5 @@
 import requests
+import logging
 from typing import Type, Optional, Dict
 from pydantic import BaseModel, Field
 from langchain_core.tools import BaseTool
@@ -9,6 +10,9 @@ class RestInput(BaseModel):
     url: str = Field(description="The full URL to call")
     headers: Optional[Dict[str, str]] = Field(None, description="Optional headers as key-value pairs")
     json_body: Optional[Dict] = Field(None, description="Optional JSON body payload for POST/PUT")
+
+logger = logging.getLogger("RequestsRestAPITool")
+logger.setLevel(logging.DEBUG)
 
 class RequestsRestAPITool(BaseTool):
     name: str = "requests_rest_api_tool"
@@ -29,6 +33,11 @@ class RequestsRestAPITool(BaseTool):
         def target():
             try:
                 method_upper = method.upper()
+                logger.info(f"Executing Rest API {method_upper} to {url}")
+                logger.debug(f"Headers: {headers}")
+                if json_body:
+                    logger.debug(f"JSON Body: {json_body}")
+                    
                 if method_upper == "GET":
                     response = requests.get(url, headers=headers, timeout=self.timeout)
                 elif method_upper == "POST":
@@ -38,10 +47,14 @@ class RequestsRestAPITool(BaseTool):
                 elif method_upper == "DELETE":
                     response = requests.delete(url, headers=headers, timeout=self.timeout)
                 else:
+                    logger.warning(f"Unsupported HTTP method: {method_upper}")
                     result_container['error'] = f"Error: Unsupported HTTP method '{method_upper}'"
                     return
                     
                 status = response.status_code
+                logger.debug(f"Resp Status: {status}")
+                logger.debug(f"Resp Body: {response.text[:500]}")
+                
                 try:
                     content = response.json()
                 except:
@@ -50,8 +63,10 @@ class RequestsRestAPITool(BaseTool):
                 result_container['result'] = f"Status: {status}\nResponse: {str(content)[:2000]}"
                 
             except requests.exceptions.RequestException as e:
+                logger.error(f"Request failed: {str(e)}", exc_info=True)
                 result_container['error'] = f"Request failed: {str(e)}"
             except Exception as e:
+                logger.error(f"Error executing request: {str(e)}", exc_info=True)
                 result_container['error'] = f"Error executing request: {str(e)}"
                 
         t = threading.Thread(target=target, daemon=True)
