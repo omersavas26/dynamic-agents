@@ -8,12 +8,14 @@ from core.triggers.openproject_poller import execute_openproject_poller
 @pytest.fixture
 def clean_agent_state():
     """Testler oncesi ve sonrasi agent statelerini (poller file'lari) temizler."""
+    os.environ["OPENPROJECT_API_KEY"] = "mock_key"
     test_agent_dir = os.path.join("agents", "test_trigger_agent")
     if os.path.exists(test_agent_dir):
         shutil.rmtree(test_agent_dir)
     yield "test_trigger_agent"
     if os.path.exists(test_agent_dir):
         shutil.rmtree(test_agent_dir)
+    os.environ.pop("OPENPROJECT_API_KEY", None)
 
 @pytest.mark.asyncio
 @patch("core.triggers.openproject_poller.requests.get")
