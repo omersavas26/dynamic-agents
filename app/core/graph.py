@@ -36,12 +36,13 @@ class AgentGraph:
         
         workflow.set_entry_point("agent")
         
-        # Conditional edge to route to tools or end
+        # Conditional edge to route to tools, back to the agent (interrupt) or end
         workflow.add_conditional_edges(
             "agent",
             self._should_continue,
             {
                 "continue": "action",
+                "agent": "agent",
                 "end": END
             }
         )
@@ -54,17 +55,20 @@ class AgentGraph:
         """Condition to determine if tools need to be executed."""
         messages = state["messages"]
         last_message = messages[-1]
-        
+
+        has_tool_calls = bool(getattr(last_message, 'tool_calls', None)) or bool(last_message.additional_kwargs.get("tool_calls"))
+
+        # Tool calls must be answered with ToolMessages first, otherwise the LLM API
+        # rejects the conversation; a pending interrupt is consumed by the next agent node.
+        if has_tool_calls:
+            return "continue"
+
         # Check if there is an interrupt message waiting
         thread_id = state.get("thread_id")
         if thread_id and thread_id in self.active_threads_dict:
             if self.active_threads_dict[thread_id].get("runtime_interrupt"):
                 return "agent" # Re-evaluate instantly with the new message
-                
-            
-        if "tool_calls" in last_message.additional_kwargs or hasattr(last_message, 'tool_calls') and last_message.tool_calls:
-            return "continue"
-            
+
         return "end"
 
     def _call_agent(self, state: AgentState):
@@ -78,9 +82,14 @@ class AgentGraph:
             interrupt_msg = self.active_threads_dict[thread_id].get("runtime_interrupt")
             if interrupt_msg:
                 self.active_threads_dict[thread_id]["runtime_interrupt"] = None
-                
+
+        # The interrupt message is returned as part of the node output (not appended
+        # in-place) so it flows through the LangGraph channel and gets persisted.
+        new_messages = []
         if interrupt_msg:
-            messages.append(HumanMessage(content=f"[SYSTEM INTERRUPT]: {interrupt_msg}"))
+            interrupt_human = HumanMessage(content=f"[SYSTEM INTERRUPT]: {interrupt_msg}")
+            new_messages.append(interrupt_human)
+            messages = list(messages) + [interrupt_human]
             self.memory_manager.append_to_full_memory(f"Runtime interrupt received: {interrupt_msg}")
 
         # 2. Get prompt and context
@@ -113,13 +122,13 @@ class AgentGraph:
                 tokens = token_usage.get('total_tokens', 0)
                 
         self.memory_manager.log_llm_call(
-            thread_id, 
-            prompt_text, 
-            response.content if hasattr(response, 'content') else str(response), 
+            thread_id,
+            prompt_text,
+            response.content if hasattr(response, 'content') else str(response),
             tokens
         )
-        
-        return {"messages": [response]}
+
+        return {"messages": new_messages + [response]}
 
     def _execute_tools(self, state: AgentState):
         """Executes the requested tools."""

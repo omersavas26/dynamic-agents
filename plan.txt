@@ -1,0 +1,47 @@
+PLAN - Derin Teknik Inceleme Raporu Duzeltmeleri (2026-07-07)
+
+P0
+[ ] 1. graph.py: _should_continue "agent" donusu path map'te yok -> "agent": "agent" ekle
+[ ] 2. openproject_poller.py: bloklayici requests.get -> asyncio.to_thread + timeout
+[ ] 3. openproject_poller.py: last_checked dongu ici mutasyonu -> immutable "since" + max_seen
+[ ] 4. memory_manager.py: details.json atomik yazma (tempfile + os.replace) + path bazli Lock
+
+P1
+[ ] 5. README interrupt garantileri duzeltme + rest_tool non-idempotent interrupt uyarisi
+[ ] 6. graph.py: interrupt mesajini node donusune dahil et (in-place append yerine)
+[ ] 7. memory_manager save_state/load_state sessiz except -> logging + details.json error kaydi
+[ ] 8. orchestrator: her super-step sonrasi periyodik save_state + failed durumda da state kaydi
+[ ] 9. status taksonomisi: resume diske "running" yazar; ortak zombie helper (list + detail)
+[ ] 10. scheduler.py: config yuklerken apply_env_overrides uygula
+[ ] 11. orchestrator: ended thread'lerde state/os_thread referanslarini RAM'den dusur
+[ ] 12. inject/resume yarisi: starting/resuming'de mesaji kuyrukla + threading.Lock
+[ ] 13. olu memory ozelligi: memory.md de kopyalanir, kopyalanamayan dosya log'lanir, README duzeltme
+[ ] 14. conftest clean_memory: shutil.rmtree ile gercek temizlik (oncesi + sonrasi)
+[ ] 15. mega test: tum dis I/O mock (DDGS, requests, docker, subprocess, jira) + icerik assertleri
+[ ] 16. poller retry: subject + son hata payload'a; max_retries asiminda gave_up isareti
+
+P2/P3 (dusuk riskli secilenler)
+[ ] 17. GraphRecursionError -> ayrik "step_limit_reached" statusu; poller bunu retry etmez
+[ ] 18. bilinmeyen tool adi -> logger.warning
+[ ] 19. bilinmeyen thread'e triggerUpdate -> 404 (bos klasor side-effect yok)
+[ ] 22. app/.dockerignore ekle
+[ ] 23. README duzeltmeleri (auto-reload, test adi, route alani)
+[ ] 27. bos tool_calls listesi "continue" donmesin (truthiness)
+[ ] 28. olu kod temizligi: state.py next_step/runtime_interrupt_message, cift import
+[ ] 29. git_tool: token'in log/ciktiya sizmasini maskele
+[ ] 25 (kismi). scheduler.py print -> logger
+
+TESTLER
+[ ] T1. interrupt-during-LLM (bulgu 1+6)
+[ ] T2. poller coklu-WP yorum kacagi (bulgu 3)
+[ ] T3. details.json eszamanlilik stresi (bulgu 4)
+[ ] T4. resume-from-disk (bulgu 7/8)
+[ ] T5. inject starting/resuming kuyruklama (bulgu 12)
+[ ] T6. bilinmeyen thread triggerUpdate -> 404 (bulgu 19)
+[ ] T7. status tutarliligi list vs detail (bulgu 9)
+[ ] T8. lifespan smoke (scheduler start/stop)
+[ ] T9. retry baglami (bulgu 16)
+
+DOGRULAMA
+[ ] Tum test suite yesil (offline)
+[ ] README guncel

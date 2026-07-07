@@ -1,0 +1,8 @@
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+.venv
+agents/*/memory
+agents/*/op_poller_state.json
+agents/*/op_thread_mapping.json
+agents/*/periodic_state.json

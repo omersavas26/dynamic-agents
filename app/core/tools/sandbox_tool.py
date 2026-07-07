@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 from typing import Type
 from pydantic import BaseModel, Field
 from langchain_core.tools import BaseTool
@@ -40,7 +41,7 @@ class SubprocessPythonSandboxTool(BaseTool):
         try:
             # Run the python script in the isolated directory using Popen for interrupt polling
             process = subprocess.Popen(
-                ["python", script_name],
+                [sys.executable or "python", script_name],
                 cwd=isolated_dir,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

@@ -1,10 +1,13 @@
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 import json
+import logging
 import os
+import shutil
 from pydantic import BaseModel
 
-from ..orchestrator import Orchestrator
+from ..memory_manager import MemoryManager
+from ..orchestrator import Orchestrator, ACTIVE_STATUSES
 from ..llms.openai_provider import OpenAIProvider
 from ..tools.openproject_tool import OpenProjectToolFactory
 from ..tools.volume_tool import LocalIsolatedVolumeToolFactory
@@ -20,6 +23,9 @@ from ..config_parser import apply_env_overrides
 
 from contextlib import asynccontextmanager
 from ..scheduler import AgentScheduler
+
+logger = logging.getLogger("AgentAPI")
+logger.setLevel(logging.INFO)
 
 # Scheduler must be defined before lifespan, but it needs trigger_agent_internal
 # So we'll define a placeholder and attach it
@@ -77,10 +83,10 @@ def initialize_agent_components(config: dict):
             if factory_class:
                 factory = factory_class(tool_cfg.get("config", {}))
                 tools.append(factory.create_tool())
-                
-    return llm, tools
+            else:
+                logger.warning(f"Unknown tool '{tool_name}' in config; it will be skipped. Available: {sorted(factory_map)}")
 
-from ..scheduler import AgentScheduler
+    return llm, tools
 
 def trigger_agent_internal(agent_id: str, config: dict, payload: any) -> str:
     llm, tools = initialize_agent_components(config)
@@ -102,18 +108,23 @@ def inject_message_callback(agent_id: str, thread_id: str, payload: str):
             
         # Only spawn new thread if absolutely no state is found
         new_thread_id = trigger_agent_internal(agent_id, config, payload)
-        
+
         # Copy memory from old thread to new thread to preserve context
-        import shutil, os
         old_dir = os.path.join("agents", agent_id, "memory", thread_id)
         new_dir = os.path.join("agents", agent_id, "memory", new_thread_id)
         os.makedirs(new_dir, exist_ok=True)
-        for file in ["plan.md", "summary_memory.md"]:
+        copied = []
+        for file in ["memory.md", "plan.md", "summary_memory.md"]:
             old_file = os.path.join(old_dir, file)
             new_file = os.path.join(new_dir, file)
             if os.path.exists(old_file):
                 shutil.copy2(old_file, new_file)
-                
+                copied.append(file)
+        if copied:
+            logger.info(f"Copied context files {copied} from thread {thread_id} to {new_thread_id}.")
+        else:
+            logger.warning(f"No context files found to copy from thread {thread_id}; new thread {new_thread_id} starts without prior context.")
+
         return new_thread_id
     return thread_id
 
@@ -143,6 +154,20 @@ async def trigger_agent(agent_id: str, request: Request):
         "received_payload": payload
     })
 
+def resolve_thread_status(agent_id: str, thread_id: str, disk_status: str) -> str:
+    """Single source of truth for the effective thread status (used by list AND detail).
+
+    ZOMBIE THREAD DETECTION: a thread marked active on disk but unknown to the
+    orchestrator was killed by a server restart. The corrected status is also
+    persisted so both endpoints keep returning the same value.
+    """
+    if disk_status in ACTIVE_STATUSES and thread_id not in orchestrator.active_threads:
+        MemoryManager(agent_id).update_thread_status(
+            thread_id, "interrupted_by_server_restart", reason="Zombie thread detected after server restart"
+        )
+        return "interrupted_by_server_restart"
+    return disk_status
+
 @app.get("/api/v1/agent/{agent_id}/threads")
 async def list_threads(agent_id: str):
     """Lists all threads for an agent directly from the memory directory."""
@@ -157,21 +182,21 @@ async def list_threads(agent_id: str):
                     try:
                         with open(json_path, "r", encoding="utf-8") as f:
                             data = json.load(f)
-                            
-                            status = data.get("status", "unknown")
-                            # ZOMBIE THREAD DETECTION:
-                            if status in ["starting", "running", "resuming"]:
-                                if thread_id not in orchestrator.active_threads:
-                                    status = "interrupted_by_server_restart"
-                                    
-                            threads[thread_id] = {
-                                "agent_id": agent_id,
-                                "status": status,
-                                "created_at": data.get("created_at")
-                            }
+
+                        status = resolve_thread_status(agent_id, thread_id, data.get("status", "unknown"))
+                        threads[thread_id] = {
+                            "agent_id": agent_id,
+                            "status": status,
+                            "created_at": data.get("created_at")
+                        }
                     except Exception:
-                        pass
-                    
+                        logger.error(f"Could not parse details.json for thread {thread_id}", exc_info=True)
+                        threads[thread_id] = {
+                            "agent_id": agent_id,
+                            "status": "corrupted",
+                            "created_at": None
+                        }
+
     return {"threads": threads}
 
 @app.get("/api/v1/agent/{agent_id}/threads/{thread_id}")
@@ -180,9 +205,16 @@ async def get_thread_details(agent_id: str, thread_id: str):
     path = os.path.join("agents", agent_id, "memory", thread_id, "details.json")
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Thread details not found on disk")
-        
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        logger.error(f"Could not parse details.json for thread {thread_id}", exc_info=True)
+        return {"thread_id": thread_id, "status": "corrupted", "error": "details.json could not be parsed"}
+
+    data["status"] = resolve_thread_status(agent_id, thread_id, data.get("status", "unknown"))
+    return data
 
 class RuntimeUpdatePayload(BaseModel):
     message: str
@@ -190,20 +222,25 @@ class RuntimeUpdatePayload(BaseModel):
 @app.post("/api/v1/agent/{agent_id}/threads/{thread_id}/triggerUpdate")
 async def update_running_thread(agent_id: str, thread_id: str, payload: RuntimeUpdatePayload):
     """Injects a message into a currently running thread, or resumes it if it has ended."""
+    # Reject unknown threads up-front (before any directory side effects)
+    details_path = os.path.join("agents", agent_id, "memory", thread_id, "details.json")
+    if thread_id not in orchestrator.active_threads and not os.path.exists(details_path):
+        raise HTTPException(status_code=404, detail="Thread not found for this agent.")
+
     status = orchestrator.inject_runtime_message(thread_id, payload.message)
-    
+
     if status == "injected":
         return {"status": "success", "message": "Message injected into runtime successfully."}
-    elif status == "ended" or status == "not_found":
-        # Thread was finished or not in RAM. Resume it!
-        config = load_agent_config(agent_id)
-        llm, tools = initialize_agent_components(config)
-        max_steps = config.get("max_steps", 25)
-        
-        success = orchestrator.resume_agent_async(thread_id, payload.message, llm, tools, max_steps, agent_id=agent_id)
-        if success:
-            return {"status": "resumed", "message": "Thread has been resumed with the new message."}
-        else:
-            raise HTTPException(status_code=500, detail="Failed to resume the thread due to missing state both in RAM and Disk.")
-    else:
-        raise HTTPException(status_code=400, detail="Thread does not exist or unhandled status.")
+
+    # Thread was finished or not in RAM. Resume it!
+    config = load_agent_config(agent_id)
+    llm, tools = initialize_agent_components(config)
+    max_steps = config.get("max_steps", 25)
+
+    success = orchestrator.resume_agent_async(thread_id, payload.message, llm, tools, max_steps, agent_id=agent_id)
+    if success:
+        return {"status": "resumed", "message": "Thread has been resumed with the new message."}
+    raise HTTPException(
+        status_code=409,
+        detail="Thread exists but has no resumable state (no state.json on disk and nothing in RAM). Check the thread's errors in details.json."
+    )

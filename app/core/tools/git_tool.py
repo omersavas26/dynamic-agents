@@ -35,33 +35,37 @@ class GitTool(BaseTool):
 
     def _run(self, command: str, repo_url: Optional[str] = None) -> str:
         """Use the tool."""
+        git_token = os.getenv("GIT_TOKEN")
+
+        def sanitize(text: str) -> str:
+            return text.replace(git_token, "***") if git_token and text else text
+
         try:
             working_dir = self._get_isolated_path()
             logger.info(f"Executing Git command: {command} in {working_dir}")
-                
+
             os.makedirs(working_dir, exist_ok=True)
-            
+
             if command.strip().startswith("clone"):
                 if not repo_url:
                     if self.default_repo_url:
                         repo_url = self.default_repo_url
                     else:
                         return "Error: repo_url is required for clone command."
-                
-                git_token = os.getenv("GIT_TOKEN")
+
                 # Auto-inject token for Github/Gitlab if not present
                 if git_token and "://" in repo_url and "@" not in repo_url:
                     parts = repo_url.split("://")
                     # Using oauth2:token pattern
                     repo_url = f"{parts[0]}://oauth2:{git_token}@{parts[1]}"
                     logger.debug("Injected GIT_TOKEN into clone URL securely.")
-                
+
                 cmd_list = ["git", "clone", repo_url, "."]
             else:
                 cmd_list = ["git"] + shlex.split(command)
-                
-            logger.debug(f"Git Cmd: {cmd_list}")
-                
+
+            logger.debug(f"Git Cmd: {[sanitize(c) for c in cmd_list]}")
+
             result = subprocess.run(
                 cmd_list,
                 cwd=working_dir,
@@ -69,21 +73,21 @@ class GitTool(BaseTool):
                 text=True,
                 timeout=60
             )
-            
-            output = result.stdout
+
+            output = sanitize(result.stdout)
             if result.stderr:
-                output += f"\nSTDERR:\n{result.stderr}"
-                
+                output += f"\nSTDERR:\n{sanitize(result.stderr)}"
+
             if result.returncode != 0:
                 logger.error(f"Git Error (Exit code {result.returncode}):\n{output}")
                 return f"Git Error (Exit code {result.returncode}):\n{output}"
-                
+
             logger.info(f"Git command succeeded. Output length: {len(output)}")
             return f"Success:\n{output}"
-                
+
         except Exception as e:
-            logger.error(f"Git Tool Error: {e}", exc_info=True)
-            return f"Git Tool Error: {str(e)}"
+            logger.error(f"Git Tool Error: {sanitize(str(e))}")
+            return f"Git Tool Error: {sanitize(str(e))}"
 
 class GitToolFactory(ToolFactoryBase):
     """Factory to create the Git tool based on JSON config."""

@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from .config_parser import apply_env_overrides
 from .triggers.openproject_poller import execute_openproject_poller
 
 logger = logging.getLogger("AgentScheduler")
@@ -24,7 +25,7 @@ class AgentScheduler:
 
     def stop(self):
         self.scheduler.shutdown()
-        print("Periodic Agent Scheduler stopped.")
+        logger.info("Periodic Agent Scheduler stopped.")
 
     def load_all_agents(self):
         agents_dir = "agents"
@@ -40,7 +41,11 @@ class AgentScheduler:
         try:
             with open(config_path, "r", encoding="utf-8") as f:
                 config = json.load(f)
-            
+
+            # Same override semantics as the HTTP path (load_agent_config),
+            # so scheduled runs behave identically to HTTP-triggered runs.
+            apply_env_overrides(config)
+
             logger.info(f"--- Loading Agent: [{agent_id}] ---")
             logger.info(f"Agent [{agent_id}] is ready to receive HTTP trigger requests at: POST /api/v1/agent/{agent_id}/trigger")
                 
@@ -91,6 +96,6 @@ class AgentScheduler:
             }
             with open(state_path, "w", encoding="utf-8") as f:
                 json.dump(state_data, f, indent=2)
-            print(f"Periodic job triggered for {agent_id}, thread: {thread_id}")
+            logger.info(f"Periodic job triggered for {agent_id}, thread: {thread_id}")
         except Exception as e:
-            print(f"Error executing periodic job for {agent_id}: {e}")
+            logger.error(f"Error executing periodic job for {agent_id}: {e}", exc_info=True)

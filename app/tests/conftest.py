@@ -1,6 +1,7 @@
 import pytest
 import os
 import json
+import shutil
 import sys
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, project_root)
@@ -16,17 +17,25 @@ from core.api.main import app
 def client():
     return TestClient(app)
 
+def _wipe_memory(memory_path: str):
+    if os.path.exists(memory_path):
+        for entry in os.listdir(memory_path):
+            full_path = os.path.join(memory_path, entry)
+            if os.path.isdir(full_path):
+                shutil.rmtree(full_path, ignore_errors=True)
+            else:
+                try:
+                    os.remove(full_path)
+                except OSError:
+                    pass
+
 @pytest.fixture
 def clean_memory():
-    """Eski hafıza kalıntılarını temizler."""
+    """Eski hafıza kalıntılarını (thread klasörleri dahil) temizler."""
     memory_path = "agents/test/memory"
-    if os.path.exists(memory_path):
-        for f in os.listdir(memory_path):
-            try:
-                os.remove(os.path.join(memory_path, f))
-            except:
-                pass
+    _wipe_memory(memory_path)
     yield
+    _wipe_memory(memory_path)
 
 class FakeLangchainLLM:
     """Mock for ChatOpenAI to simulate LLM responses without internet."""
@@ -86,6 +95,8 @@ def inject_all_tools_into_config(monkeypatch):
                     tool_config = {"api_key": "mock_api_key"}
                 elif t_name == "JiraTool":
                     tool_config = {"api_token": "mock_api_token", "server_url": "mock_url"}
+                elif t_name == "SQLAlchemyDatabaseTool":
+                    tool_config = {"connection_string": "sqlite://"}
                     
                 config["tools"].append({
                     "name": t_name,

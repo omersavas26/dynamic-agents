@@ -76,7 +76,12 @@ class RequestsRestAPITool(BaseTool):
         
         while t.is_alive():
             if hasattr(self, 'check_interrupt_callback') and self.check_interrupt_callback and self.check_interrupt_callback():
-                return "Execution interrupted by user message."
+                if method.upper() == "GET":
+                    return "Execution interrupted by user message."
+                # The request thread cannot be cancelled; a non-idempotent call may
+                # still land on the server even though we abandon its result here.
+                return (f"Execution interrupted by user message. WARNING: the {method.upper()} "
+                        "request was already dispatched and may still complete on the server.")
                 
             if time.time() - start_time > self.timeout + 2:  # Add 2 seconds grace period over requests timeout
                 return f"Error: Request execution timed out after {self.timeout} seconds."
